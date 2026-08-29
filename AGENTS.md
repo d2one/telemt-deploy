@@ -97,9 +97,12 @@ API settings. Requires `jq`+`curl` on the host for auto-update.
 
 **Version hold:** `TELEMT_HOLD=1` in an instance env makes `update-telemt.sh <host>`
 skip auto-update (pin `TELEMT_VERSION`). Set it when a release is known-broken for
-that host; verify SS-relay health after any update by the startup *DC Connectivity*
-table (`via shadowsocks://…`, DCs reachable), NOT by `update-telemt.sh`'s health
-check, which only confirms the container is running and would pass a broken relay.
+that host. The updater verifies the built-in liveness probe and requires the
+readiness API to report every configured upstream healthy; this catches a failed
+Shadowsocks upstream instead of accepting a merely running container. Still verify
+the startup *DC Connectivity* table (`via shadowsocks://…`, DC1–DC5 reachable),
+because it proves each individual DC and the selected route rather than only the
+aggregate upstream state.
 NB: floods of `Telegram handshake timeout` are **RU-side DPI** dropping
 the client's faketls ClientHello in transit (tcpdump: client completes TCP but sends
 no data; server never receives it), not a server/version bug. The server side stays

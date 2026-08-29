@@ -34,6 +34,18 @@ services:
     # configured. Harmless with no synlimit; also silences the cleanup warning.
     cap_add:
       - NET_ADMIN
+    # Telegram opens connection bursts and each accepted client consumes file
+    # descriptors. Docker's default soft limit (1024) is too low for a proxy.
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 262144
+    healthcheck:
+      test: ["CMD", "/usr/bin/telemt", "healthcheck", "/etc/telemt/telemt.toml", "--mode", "liveness"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     extra_hosts:
       - "nginx:127.0.0.1"
     volumes:

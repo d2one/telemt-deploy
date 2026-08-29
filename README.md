@@ -139,12 +139,19 @@ make up      HOST=myhost     # render + build + start
 make status  HOST=myhost
 make logs-telemt HOST=myhost
 make restart HOST=myhost     # re-render + recreate (after editing the instance env)
-make update  HOST=myhost     # newer telemt release, with health-check + rollback
+make update  HOST=myhost     # newer release; liveness/all-upstream check + rollback
 make install-timer HOST=myhost   # weekly auto-update via systemd
 make cert    HOST=myhost     # (re)issue the TLS cert
 ```
 
 Set `TELEMT_HOLD=1` in an instance env to pin its `TELEMT_VERSION` (skip auto-update).
+
+Generated telemt configs enable strict unknown-key validation and suppress startup
+proxy-link output so user secrets are not copied into new Docker log entries. The
+telemt container raises `nofile` to `65536:262144` and has a built-in liveness
+healthcheck. After an update, the updater also requires the readiness API to report
+every configured upstream healthy (`1/1` for direct; direct mask + Shadowsocks for
+the usual chained setup) before accepting the release; otherwise it rolls back.
 
 ## Admin panel (hidden behind the storefront)
 

@@ -40,6 +40,9 @@ mkdir -p "$GEN"
 # GENERATED from instances/$HOST.env by render.sh — DO NOT EDIT (edit the .env).
 [general]
 use_middle_proxy = false
+# Fail closed on misspelled or removed config keys instead of silently ignoring
+# them after an upgrade.
+config_strict = true
 # RST instead of FIN for unauthenticated connections (scanners, DPI probes) —
 # frees kernel sockets instantly; authenticated sessions close gracefully.
 rst_on_close = "errors"
@@ -50,6 +53,9 @@ secure = false
 tls = true
 
 [general.links]
+# Links contain user secrets. They are provisioned out of band, so do not copy
+# them into persistent Docker logs at every startup.
+show = []
 public_host = "$DOMAIN"
 public_port = 443
 

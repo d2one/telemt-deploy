@@ -22,6 +22,7 @@ ENV_FILE="$ROOT/instances/$HOST.env"
 SERVICE="telemt"; CONTAINER="telemt"
 GH_API="https://api.github.com/repos/telemt/telemt/releases/latest"
 HEALTH_WAIT="${HEALTH_WAIT:-20}"
+API_HEALTH_URL="http://127.0.0.1:9091/v1/health/ready"
 
 log() { echo "[$(date -Is)] telemt-update($HOST): $*"; }
 
@@ -65,4 +66,35 @@ if [ "$RUNNING" != "true" ] || [ "$RESTARTING" = "true" ]; then
   rollback; exit 1
 fi
 
-log "Update to $LATEST successful."
+# The process may be running while its control plane or an egress route is
+# broken. Probe telemt itself, then require every configured upstream to be
+# healthy. On a chained host this covers both the direct mask route and the
+# Shadowsocks DC route instead of accepting a partially healthy deployment.
+if ! docker exec "$CONTAINER" telemt healthcheck /etc/telemt/telemt.toml --mode liveness; then
+  log "Container liveness probe failed after update."
+  apply logs --tail=30 "$SERVICE" || true
+  rollback; exit 1
+fi
+
+HEALTH_JSON="$(curl -fsS --max-time 5 \
+  -H "Authorization: Bearer $API_TOKEN" "$API_HEALTH_URL" 2>/dev/null || true)"
+if ! jq -e '
+  .data.ready == true and
+  (.data.total_upstreams > 0) and
+  (.data.healthy_upstreams == .data.total_upstreams)
+' >/dev/null 2>&1 <<<"$HEALTH_JSON"; then
+  HEALTH_SUMMARY="$(jq -r '
+    if .data then
+      "ready=\(.data.ready) upstreams=\(.data.healthy_upstreams)/\(.data.total_upstreams) reason=\(.data.reason)"
+    else
+      "unavailable"
+    end
+  ' <<<"$HEALTH_JSON" 2>/dev/null || echo unavailable)"
+  log "Readiness probe failed after update ($HEALTH_SUMMARY)."
+  apply logs --tail=30 "$SERVICE" || true
+  rollback; exit 1
+fi
+
+HEALTH_SUMMARY="$(jq -r '"upstreams=\(.data.healthy_upstreams)/\(.data.total_upstreams)"' \
+  <<<"$HEALTH_JSON")"
+log "Update to $LATEST successful ($HEALTH_SUMMARY)."
