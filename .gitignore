@@ -11,6 +11,7 @@ deploy/.generated/
 exit-shadowsocks/.env
 
 # Editor / local tooling
+.DS_Store
 .vscode/
 .claude/
 .idea

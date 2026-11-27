@@ -19,6 +19,19 @@ ENVF="$ROOT/instances/$HOST.env"
 # shellcheck disable=SC1090
 set -a; . "$ENVF"; set +a
 
+case "${API_RUNTIME_EDGE_ENABLED:-false}" in
+  true|false) ;;
+  *) echo "render: API_RUNTIME_EDGE_ENABLED must be true or false" >&2; exit 1 ;;
+esac
+
+# Optional numeric TCP MSS experiment; empty keeps the kernel default.
+if [ -n "${CLIENT_MSS:-}" ]; then
+  if [[ ! "$CLIENT_MSS" =~ ^[0-9]{2,4}$ ]] || (( 10#$CLIENT_MSS < 88 || 10#$CLIENT_MSS > 4096 )); then
+    echo "render: CLIENT_MSS must be empty or an integer in 88..4096" >&2
+    exit 1
+  fi
+fi
+
 # required for every host
 : "${DOMAIN:?set in instance env}" "${EGRESS:?direct|chained}" \
   "${USERS:?space-separated name:secret pairs}" "${API_TOKEN:?}" \
@@ -61,6 +74,7 @@ public_port = 443
 
 [server]
 port = 443
+client_mss = "${CLIENT_MSS:-}"
 
 [server.api]
 enabled = true
@@ -68,6 +82,10 @@ enabled = true
 # via host.docker.internal. The bearer token is the real gate.
 whitelist = ["127.0.0.0/8", "172.16.0.0/12"]
 auth_header = "Bearer $API_TOKEN"
+# Optional connection, control-plane event, and TLS fingerprint diagnostics.
+runtime_edge_enabled = ${API_RUNTIME_EDGE_ENABLED:-false}
+runtime_edge_cache_ttl_ms = 1000
+runtime_edge_top_n = 10
 EOF
 
   # Per-IP SYN limiter (V2 two-tier). Chained hosts always need burst staggering;
@@ -127,10 +145,20 @@ EOF
 } > "$GEN/telemt.toml"
 
 # ---------------- panel.toml ----------------
+# Only trust the dedicated Docker bridge used by nginx. Empty by default;
+# per-host bridge CIDRs belong in the instance env, separated by spaces.
+PANEL_TRUSTED_PROXIES_TOML=""
+for proxy in ${PANEL_TRUSTED_PROXIES:-}; do
+  case "$proxy" in
+    *[!0-9a-fA-F:./]*) echo "render: invalid PANEL_TRUSTED_PROXIES entry" >&2; exit 1 ;;
+  esac
+  PANEL_TRUSTED_PROXIES_TOML="${PANEL_TRUSTED_PROXIES_TOML}\"$proxy\", "
+done
 cat > "$GEN/panel.toml" <<EOF
 # GENERATED from instances/$HOST.env by render.sh — DO NOT EDIT (edit the .env).
 listen = "0.0.0.0:8080"
 base_path = "$PANEL_BASE_PATH"
+trusted_proxies = [$PANEL_TRUSTED_PROXIES_TOML]
 
 [telemt]
 url = "http://host.docker.internal:9091"

@@ -76,6 +76,10 @@ Each host runs [telemt_panel](https://github.com/amirotin/telemt_panel) as a
   path only, not proxying).
 - All panel values/secrets live in `instances/<host>.env`; `render.sh` produces
   `panel.toml` + `.htpasswd`. Pinned by `PANEL_VERSION`; built from `common/panel.Dockerfile`.
+- Panel v0.6.1+ trusts forwarded headers only from `PANEL_TRUSTED_PROXIES`
+  (space-separated CIDRs in the instance env). Set it to the dedicated
+  `telemt_sni-net` subnet so HTTPS cookies/HSTS work behind nginx. nginx replaces
+  incoming `X-Forwarded-For` with its observed peer address.
 - After editing an instance env, `make restart HOST=<h>` re-renders and recreates
   everything (API token/whitelist + mask timeouts are not hot-reload, so telemt must
   restart; the `.htpasswd`/`nginx.conf` changes need an nginx recreate too).
@@ -155,6 +159,8 @@ arrive but server silent → stale cache / cert-SNI mismatch.
 
 ## Deployment notes
 
+- certbot uses `restart: unless-stopped`, checks renewals every 12 hours, and
+  resumes after host reboots. nginx reloads certificates every 6 hours.
 - Each server runs one instance from `deploy/` (compose project `telemt`):
   `make up HOST=<instance>`.
 - SS exit: runs on a direct host from `exit-shadowsocks/` (compose project

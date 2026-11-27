@@ -146,6 +146,13 @@ make cert    HOST=myhost     # (re)issue the TLS cert
 
 Set `TELEMT_HOLD=1` in an instance env to pin its `TELEMT_VERSION` (skip auto-update).
 
+For a controlled TCP segmentation experiment, set `CLIENT_MSS=1200` in the
+instance env (numeric range `88..4096`). Omit it or leave it empty to use the
+kernel default. Changing MSS requires a telemt restart to rebind the listener;
+client proxy links stay the same. Smaller segments affect the entire client
+connection and increase packet overhead, so verify connection behavior before
+keeping the setting. MSS changes do not guarantee that network filtering stops.
+
 Generated telemt configs enable strict unknown-key validation and suppress startup
 proxy-link output so user secrets are not copied into new Docker log entries. The
 telemt container raises `nofile` to `65536:262144` and has a built-in liveness
@@ -154,6 +161,12 @@ every configured upstream healthy (`1/1` for direct; direct mask + Shadowsocks f
 the usual chained setup) before accepting the release; otherwise it rolls back.
 
 ## Admin panel (hidden behind the storefront)
+
+Set `API_RUNTIME_EDGE_ENABLED=true` in an instance env to enable connection
+summaries, recent control-plane events, and TLS fingerprint views through the
+existing authenticated API. The generator keeps a 1000 ms snapshot cache and
+returns the top 10 entries. Apply with a runtime reload on telemt 3.5.17 or
+`make restart HOST=<instance>`; the config watcher alone does not activate it.
 
 [telemt_panel](https://github.com/amirotin/telemt_panel) runs as the `telemt-panel`
 service, deployed so a port scan can't find it:
@@ -169,6 +182,13 @@ service, deployed so a port scan can't find it:
 - URL: `https://<domain>/<PANEL_BASE_PATH>/` (trailing slash) → basic-auth → panel
   login. `[censorship] mask_relay_*` are raised so panel websockets survive the mask
   relay (storefront path only, not proxying).
+- For panel v0.6.1+, set `PANEL_TRUSTED_PROXIES` in the instance env to the
+  dedicated `telemt_sni-net` bridge subnet (`docker network inspect
+  telemt_sni-net`). This lets the panel recognize HTTPS behind nginx and set
+  secure cookies/HSTS. nginx replaces incoming `X-Forwarded-For` so a client
+  cannot supply the address used by the panel's login limiter.
+- certbot checks for renewal every 12 hours and restarts after host reboots;
+  nginx reloads certificates every 6 hours.
 
 ## Secrets
 

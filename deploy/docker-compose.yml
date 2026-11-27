@@ -58,6 +58,7 @@ services:
       context: ../common
       dockerfile: certbot.Dockerfile
     container_name: certbot
+    restart: unless-stopped
     volumes:
       - certbot-webroot:/var/www/certbot
       - certbot-certs:/etc/letsencrypt
